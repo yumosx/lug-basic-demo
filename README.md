@@ -1,6 +1,6 @@
 # httpx
 
-A pure-Lua HTTP client package for [lug](../lug), layered on the built-in
+A pure-Lua HTTP client package for lug, layered on the built-in
 `http` library. It is not a mirror of the built-in's API: verbs are
 functions, responses are objects with methods, and a client remembers
 `base_url`, default headers, auth and a timeout so call sites stay one
