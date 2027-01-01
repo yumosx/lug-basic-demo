@@ -17,7 +17,6 @@
 
 local M = {}
 
--- ─── types ────────────────────────────────────────────────────────────────
 
 -- One options table everywhere: the body is chosen by which field is given.
 -- Fields are typed any: they come from call sites in other files, which lug
@@ -43,7 +42,6 @@ export type Response = {
 	text: string, -- the body as a string
 }
 
--- ─── small helpers ────────────────────────────────────────────────────────
 
 -- set_header validates one header and stores it under its lowercased name,
 -- so overrides match regardless of the case a caller wrote.
@@ -160,7 +158,6 @@ local function body_fields(o: any): any
 	return fields
 end
 
--- ─── responses ────────────────────────────────────────────────────────────
 
 -- new_response wraps the built-in response table {status, status_text,
 -- headers, body} into the httpx shape: ok, the requested URL, res:json()
@@ -215,7 +212,6 @@ local function new_response(raw: any, target: string): any
 	return r
 end
 
--- ─── requests ─────────────────────────────────────────────────────────────
 
 -- send performs one buffered request. defaults carries a client's headers
 -- and timeout; nil for the module-level verbs.
@@ -275,7 +271,6 @@ local function stream_sse(target: string, opts: any, on_event: any, defaults: an
 	return http.sse(req, on_event)
 end
 
--- ─── verbs ────────────────────────────────────────────────────────────────
 -- One-shot requests with a full URL: httpx.get("https://…", { … }).
 
 function M.get(target: string, opts: Opts?): any
@@ -317,7 +312,6 @@ function M.sse(target: string, opts: Opts?, on_event: any): any
 	return stream_sse(target, opts, on_event, nil)
 end
 
--- ─── clients ──────────────────────────────────────────────────────────────
 
 -- What httpx.new takes. Auth: bearer adds "Authorization: Bearer <token>";
 -- basic takes { user = …, password = … } and sends the standard Basic
