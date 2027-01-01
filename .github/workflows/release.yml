@@ -1,7 +1,7 @@
 # Pushing a vX.Y.Z tag is the release: the tagged source is checked against
 # the rockspec version, the test suite runs on it, and a GitHub release is
 # published. lug users install the tag with
-# pkg.add{ url = "github:yumosx/lug-http", tag = "vX.Y.Z" }.
+# pkg.add{ url = "github:yumosx/httpx", tag = "vX.Y.Z" }.
 name: release
 
 on:
