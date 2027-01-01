@@ -110,5 +110,58 @@ check(res5:json().method == "DELETE", "request: lowercased method accepted")
 local okmethod = pcall(httpx.request, "", base .. "/echo")
 check(okmethod == false, "request: empty method raises")
 
+-- ── 5. clients: base_url, defaults, auth, url joining ─────────────────────
+
+local api: any = httpx.new{
+	base_url = base,
+	headers = { ["x-client"] = "c1" },
+	bearer = "tok123",
+}
+local r5: any = api:get("/echo", { params = { q = "ada" } })
+local e5: any = r5:json()
+check(e5.headers["x-client"] == "c1", "client: default headers sent")
+check(e5.headers.authorization == "Bearer tok123", "client: bearer header set")
+check(e5.query.q == "ada", "client: params on client requests")
+local r6: any = api:get("/echo", { headers = { ["x-client"] = "c2" } })
+check(r6:json().headers["x-client"] == "c2", "client: per-call headers override defaults")
+
+local basic: any = httpx.new{ base_url = base, basic = { user = "u", password = "p" } }
+check(basic:get("/echo"):json().headers.authorization == "Basic " .. base64.encode("u:p"),
+	"client: basic auth header")
+local okauth = pcall(httpx.new, { bearer = "a", basic = { user = "u", password = "p" } })
+check(okauth == false, "client: bearer and basic together raise")
+
+local slashed: any = httpx.new{ base_url = base .. "/" }
+check(slashed:get("/echo"):json().path == "/echo", "client: base_url slash is not doubled")
+check(slashed:get("echo"):json().path == "/echo", "client: bare path joins with one slash")
+check(slashed:get(base .. "/echo"):json().path == "/echo", "client: absolute url ignores base_url")
+check(slashed:get("/echo?x=1", { params = { y = "2" } }):json().query.x == "1",
+	"client: params merge with a query in the path")
+local quiet: any = httpx.new{ base_url = base, timeout = 5 }
+check(quiet:get("/hello"):json().message == "hi", "client: default timeout is passed through")
+check(quiet:head("/hello").text == "", "client: head has no body")
+check(quiet:delete("/echo"):json().method == "DELETE", "client: delete verb")
+check(quiet:patch("/echo", { body = "p" }):json().method == "PATCH", "client: patch verb")
+check(quiet:post("/echo"):json().method == "POST", "client: post with no body stays POST")
+check(quiet:request("trace", "/echo"):json().method == "TRACE", "client: request takes any method")
+
+-- ── 6. Server-Sent Events through the client and the module ───────────────
+
+local events: any = {}
+api:sse("/events", nil, function(ev: any): boolean
+	events[#events + 1] = ev
+	return true
+end)
+check(#events == 2, "sse: both events arrive")
+check(events[1].event == "count" and events[1].data == "1", "sse: first event parsed")
+check(events[2].event == "done" and events[2].data == "bye", "sse: last event parsed")
+
+local stopped: any = {}
+httpx.sse(base .. "/events", {}, function(ev: any): boolean
+	stopped[#stopped + 1] = ev
+	return false -- stop after the first event
+end)
+check(#stopped == 1, "sse: on_event returning false stops the stream")
+
 httpx.get(base .. "/shutdown")
 print("httpx: " .. checks .. " checks passed")

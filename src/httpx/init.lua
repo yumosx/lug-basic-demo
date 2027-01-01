@@ -9,7 +9,11 @@
 --
 -- Responses are values, not errors: a 404 is a response you inspect, and
 -- only a transport failure raises. res:raise_for_status() turns a bad
--- status into an error when a script wants that check.
+-- status into an error when a script wants that check. httpx.new builds a
+-- client that remembers base_url, default headers, auth and a timeout:
+--
+--   local api = httpx.new{ base_url = "https://api.example.com/v1", bearer = token }
+--   local res = api:get("/users", { params = { page = 2 } })
 
 local M = {}
 
@@ -248,6 +252,29 @@ local function send(method: string, target: string, opts: any, defaults: any): a
 	return new_response(raw, req.url)
 end
 
+-- stream_sse streams Server-Sent Events through the built-in http.sse,
+-- after resolving params, headers and timeout the same way send does.
+-- on_event runs once per event ({event, data, id?}); returning false
+-- stops the stream. A non-2xx status or a content type other than
+-- text/event-stream raises, as the built-in does. Returns the response
+-- metadata {status, status_text, headers}.
+local function stream_sse(target: string, opts: any, on_event: any, defaults: any): any
+	local o = opts or {}
+	local d = defaults or {}
+	local req = {
+		url = with_query(target, o.params),
+		headers = merged_headers(d, o.headers),
+	}
+	local timeout = o.timeout
+	if timeout == nil then
+		timeout = d.timeout
+	end
+	if timeout ~= nil then
+		req.timeout = timeout
+	end
+	return http.sse(req, on_event)
+end
+
 -- ─── verbs ────────────────────────────────────────────────────────────────
 -- One-shot requests with a full URL: httpx.get("https://…", { … }).
 
@@ -282,6 +309,99 @@ function M.request(method: string, target: string, opts: Opts?): any
 		error("httpx.request: method must be a non-empty string")
 	end
 	return send(method:upper(), target, opts, nil)
+end
+
+-- httpx.sse streams a full URL. Same contract as the built-in http.sse,
+-- with params, headers and timeout resolved first.
+function M.sse(target: string, opts: Opts?, on_event: any): any
+	return stream_sse(target, opts, on_event, nil)
+end
+
+-- ─── clients ──────────────────────────────────────────────────────────────
+
+-- What httpx.new takes. Auth: bearer adds "Authorization: Bearer <token>";
+-- basic takes { user = …, password = … } and sends the standard Basic
+-- header. Per-call headers override the defaults.
+export type ClientOpts = {
+	base_url: any?, -- prefixed onto relative paths
+	headers: any?, -- sent with every request
+	bearer: any?, -- token for the Authorization: Bearer header
+	basic: any?, -- { user = string, password = string }
+	timeout: any?, -- default seconds for the whole request
+}
+
+-- What httpx.new returns: the verbs again, with paths resolved against
+-- base_url. An absolute path URL ignores base_url.
+export type Client = {
+	get: any,
+	post: any,
+	put: any,
+	patch: any,
+	delete: any,
+	head: any,
+	request: any,
+	sse: any,
+}
+
+-- httpx.new(opts) builds a client that remembers base_url, default
+-- headers, auth and a timeout, so call sites stay one line:
+--
+--   local api = httpx.new{ base_url = "https://api.example.com/v1",
+--                          bearer = os.getenv("TOKEN") }
+--   local res = api:get("/users", { params = { page = 2 } })
+function M.new(opts: ClientOpts?): any
+	local o: any = opts or {}
+
+	local headers: any = {}
+	if o.headers ~= nil then
+		for k, v in pairs(o.headers) do
+			set_header(headers, k, v)
+		end
+	end
+	if o.bearer ~= nil and o.basic ~= nil then
+		error("httpx: give bearer or basic, not both")
+	end
+	if o.bearer ~= nil then
+		headers.authorization = "Bearer " .. tostring(o.bearer)
+	end
+	if o.basic ~= nil then
+		headers.authorization = "Basic " .. base64.encode(tostring(o.basic.user) .. ":" .. tostring(o.basic.password))
+	end
+
+	local c = { headers = headers, timeout = o.timeout }
+	local function req(method: string, path: any, o2: any): any
+		return send(method, join_url(o.base_url, path), o2, c)
+	end
+
+	function c:get(path: string?, opts2: Opts?): any
+		return req("GET", path, opts2)
+	end
+	function c:post(path: string?, opts2: Opts?): any
+		return req("POST", path, opts2)
+	end
+	function c:put(path: string?, opts2: Opts?): any
+		return req("PUT", path, opts2)
+	end
+	function c:patch(path: string?, opts2: Opts?): any
+		return req("PATCH", path, opts2)
+	end
+	function c:delete(path: string?, opts2: Opts?): any
+		return req("DELETE", path, opts2)
+	end
+	function c:head(path: string?, opts2: Opts?): any
+		return req("HEAD", path, opts2)
+	end
+	function c:request(method: string, path: string?, opts2: Opts?): any
+		if type(method) ~= "string" or method == "" then
+			error("httpx.request: method must be a non-empty string")
+		end
+		return req(method:upper(), path, opts2)
+	end
+	function c:sse(path: string?, opts2: Opts?, on_event: any): any
+		return stream_sse(join_url(o.base_url, path), opts2, on_event, c)
+	end
+
+	return c
 end
 
 return M

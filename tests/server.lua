@@ -48,6 +48,12 @@ for _ = 1, 500 do
 			headers = { ["content-type"] = "text/plain" },
 			body = "status " .. tostring(code) .. " body",
 		})
+	elseif req.path == "/events" then
+		srv:reply(req, {
+			status = 200,
+			headers = { ["content-type"] = "text/event-stream" },
+			body = "event: count\ndata: 1\n\nevent: done\ndata: bye\n\n",
+		})
 	elseif req.path == "/badjson" then
 		srv:reply(req, {
 			status = 200,
