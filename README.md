@@ -47,7 +47,8 @@ Give at most one of `json` / `form` / `body`; two raise.
 ### Responses
 
 A response is a value, not an error: a 404 is something you inspect, and
-only a transport failure raises.
+only a transport failure raises. Redirects follow the built-in client's
+behavior (Go follows them); `res.url` is the URL that was requested.
 
 | Field / method | Does |
 | --- | --- |
