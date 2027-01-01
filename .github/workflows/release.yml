@@ -1,0 +1,58 @@
+# Pushing a vX.Y.Z tag is the release: the tagged source is checked against
+# the rockspec version, the test suite runs on it, and a GitHub release is
+# published. lug users install the tag with
+# pkg.add{ url = "github:yumosx/lug-http", tag = "vX.Y.Z" }.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release, for example v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release ${{ inputs.tag || github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      # The tag is what pkg.add installs by, so it must name the version the
+      # rockspec declares: v0.1.0 matches version = "0.1.0-1".
+      - name: Check the tag against the rockspec
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="$(sed -n 's/^version *= *"\(.*\)"$/\1/p' rockspec)"
+          case "$version" in
+            "${TAG#v}"-*) ;;
+            *) echo "rockspec says version \"$version\" but the tag is $TAG" >&2; exit 1 ;;
+          esac
+
+      - name: Set up lug
+        uses: ./.github/actions/lugrun
+
+      - name: Test
+        env:
+          LUGRUN: ${{ github.workspace }}/lug/lugrun
+        run: tests/run.sh
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"

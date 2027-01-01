@@ -1,0 +1,59 @@
+# Shared setup for both workflows: clone the lug runtime at a pinned tag,
+# install the Go toolchain from lug's go.mod, and build lugrun — the small
+# host that runs the httpx test suite (tests/run.sh takes its path from
+# $LUGRUN).
+name: lug toolchain
+description: Clone lug and build the lugrun test runner
+inputs:
+  lug-ref:
+    description: lug tag to build against
+    required: false
+    default: v0.6.0
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        repository: pulseaiclub/lug
+        ref: ${{ inputs.lug-ref }}
+        path: lug
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: lug/go.mod
+        cache: true
+        cache-dependency-path: lug/go.sum
+
+    # lug ships the library but not a runner binary, so grow one inside the
+    # checkout: cmd/lugrun sits in the lug module, builds with no extra setup.
+    - name: Build lugrun
+      shell: bash
+      run: |
+        mkdir -p lug/cmd/lugrun
+        cat > lug/cmd/lugrun/main.go <<'EOF'
+        // lugrun runs one Lua file through a lug environment: the smallest
+        // host that can, used here to drive httpx's test suite.
+        package main
+
+        import (
+        	"log"
+        	"os"
+
+        	"github.com/pulseaiclub/lug"
+        )
+
+        func main() {
+        	if len(os.Args) < 2 {
+        		log.Fatal("usage: lugrun <script.lua>")
+        	}
+        	env := lug.New()
+        	script, err := lug.CompileFile(os.Args[1])
+        	if err != nil {
+        		log.Fatal(err)
+        	}
+        	if _, err := script.Run(env); err != nil {
+        		log.Fatal(err)
+        	}
+        }
+        EOF
+        cd lug && go build -trimpath -o lugrun ./cmd/lugrun
