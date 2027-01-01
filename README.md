@@ -83,25 +83,3 @@ Transport failures (DNS, refused, timeout, cancellation) raise; wrap in
 named. HTTP statuses never raise — that is `res.ok` and
 `res:raise_for_status()`'s job.
 
-## Develop
-
-The test suite is offline: two lug processes, a local `http.serve` test
-double and the suite, talking over localhost.
-
-```sh
-(cd ../lug-lua-runner && go build -o lugrun .)  # once
-sh tests/run.sh                                  # LUGRUN=path/to/lugrun overrides
-```
-
-`demo.lua` installs the package with `pkg.add` and makes a real request
-(needs the network):
-
-```sh
-git tag v0.1.0   # pkg.add clones a tag
-repo="$PWD"; work="$(mktemp -d)"
-(cd ../lug-lua-runner && go build -o "$work/lugrun" .)
-(cd "$work" && HTTPX_REPO="$repo" ./lugrun "$repo/demo.lua")
-```
-
-Layout: `src/httpx/init.lua` (the whole library), `rockspec` (package
-metadata), `tests/` (harness), `demo.lua` (install + smoke).
